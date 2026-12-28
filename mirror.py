@@ -1,22 +1,29 @@
-import os, re, shutil, sys, urllib.request, urllib.parse
+import os, re, shutil, struct, sys, urllib.request, urllib.parse
 # Sprint 011: never mirror the live domain (its own output; soft-404
 # homepage copies poisoned old routes and sub-sitemaps). Mirror the last
 # known-good immutable deployment d6655504 (2026-12-28T09:53Z) for hub
 # routes, and sksktools.com (NewKwLab Tools) for /tools/* routes.
+# Sprint 013: /buy/success/ is a neutral, noindex status page (no payment
+# backend exists, so it must never claim a payment was received), and the
+# ReportWatch static assets are restored from the authorized originals in
+# content-hub deliverables/report-watch/site/assets/ with validation.
 SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.dev')
 TOOLS = 'https://sksktools.com'
 BASE = 'https://newkwlab.com'
 OUT = 'site'
+RW_ASSETS = 'https://raw.githubusercontent.com/binbin7418-dotcom/content-hub/main/deliverables/report-watch/site/assets'
 EXTRA_ROUTES = ['/buy/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html', '/page2md/docusaurus-to-markdown/', '/page2md/mintlify-to-markdown/', '/page2md/llms-txt-generator/', '/page2md/sitemap-to-markdown/', '/page2md/docs-to-markdown-for-cursor-claude/', '/page2md/firecrawl-alternative/', '/shopify-watch/white-label-report.html', '/email/bounce-cost-calculator/', '/email/fix-high-bounce-rate-instantly-smartlead/']
 TOOL_ROUTES = {'/tools/': '/tools/', '/tools/json-formatter/': '/json-formatter/', '/tools/word-counter/': '/word-counter/', '/tools/password-generator/': '/password-generator/', '/tools/qr-code-generator/': '/qr-code-generator/'}
 BUYER_SLUGS = ['n8n', 'mcp', 'agent-skill', 'yt-intel-mcp']
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
 
+
 def fetch(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read(), r.geturl(), r.headers.get_content_type()
+
 
 def save(path, data):
     dest = os.path.join(OUT, path.lstrip('/'))
@@ -25,6 +32,7 @@ def save(path, data):
         f.write(data)
     print('saved', path, len(data))
 
+
 def page_path(p):
     if p.endswith('/'):
         return p + 'index.html'
@@ -32,8 +40,10 @@ def page_path(p):
         return p + '/index.html'
     return p
 
+
 def is_html(data):
     return data.lstrip()[:15].lower().startswith((b'<!doctype html', b'<html'))
+
 
 def valid(path, data):
     head = data.lstrip()[:200].lower()
@@ -42,6 +52,38 @@ def valid(path, data):
     if path.endswith(('.txt', '.json')) or path in ('/_headers', '/_redirects'):
         return not is_html(data)
     return True
+
+
+def png_size(data):
+    if len(data) < 24 or not data.startswith(b'\x89PNG\r\n\x1a\n') or data[12:16] != b'IHDR':
+        return None
+    return struct.unpack('>II', data[16:24])
+
+
+def restore_report_watch_assets(missing):
+    # Sprint 013: these 3 assets 404 on the mirrored deployment. Restore the
+    # authorized originals; a missing/invalid asset fails the build instead
+    # of silently shipping another 404 or an HTML soft-404 body.
+    for name in ['main.css', 'icon-32.png', 'sheets-sidebar.png']:
+        dest = '/report-watch/assets/' + name
+        try:
+            data, final, ctype = fetch(RW_ASSETS + '/' + name)
+            if name.endswith('.css'):
+                if is_html(data) or b'{' not in data or len(data) < 100:
+                    raise ValueError('not CSS (%d bytes, %s)' % (len(data), ctype))
+                print('asset ok', dest, len(data), ctype)
+            else:
+                size = png_size(data)
+                if not size or size[0] < 1 or size[1] < 1:
+                    raise ValueError('not a PNG (%d bytes, %s)' % (len(data), ctype))
+                if name == 'icon-32.png' and size != (32, 32):
+                    raise ValueError('icon-32.png is %dx%d, expected 32x32' % size)
+                print('asset ok', dest, len(data), ctype, '%dx%d' % size)
+            save(dest, data)
+        except Exception as e:
+            print('FAIL asset', dest, e)
+            missing.append(dest)
+
 
 sitemap, _, _ = fetch(SOURCE + '/sitemap.xml')
 if not valid('/sitemap.xml', sitemap):
@@ -105,7 +147,12 @@ for dest_path, src_path in TOOL_ROUTES.items():
         missing.append(dest_path)
         continue
     save(page_path(dest_path), data)
-save('/terms/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Terms of Service - NewKwLab</title></head><body><h1>Terms of Service</h1><p>NewKwLab provides independent tools, APIs and photo products. By using this site you agree to use the tools lawfully and at your own risk. Paid products are delivered as described on the <a href="/buy/">buy page</a>; contact support via that page for billing questions.</p><p><a href="/">NewKwLab home</a></p></body></html>'); save('/privacy/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy Policy - NewKwLab</title></head><body><h1>Privacy Policy</h1><p>Most NewKwLab tools run in your browser and do not upload your input. We collect only the data needed to operate the site, process purchases and respond to support requests, and we do not sell personal data.</p><p><a href="/">NewKwLab home</a></p></body></html>'); 
+restore_report_watch_assets(missing)
+# Sprint 013 BLOCKED: no owner-approved site-wide Terms/Privacy original was
+# found (ReportWatch and Directory policies are product-specific and must not
+# be copied to /terms/ or /privacy/). Keep the existing minimal pages until
+# the owner supplies the formal site-wide text; do not expand them here.
+save('/terms/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Terms of Service - NewKwLab</title></head><body><h1>Terms of Service</h1><p>NewKwLab provides independent tools, APIs and photo products. By using this site you agree to use the tools lawfully and at your own risk. Paid products are delivered as described on the <a href="/buy/">buy page</a>; contact support via that page for billing questions.</p><p><a href="/">NewKwLab home</a></p></body></html>'); save('/privacy/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy Policy - NewKwLab</title></head><body><h1>Privacy Policy</h1><p>Most NewKwLab tools run in your browser and do not upload your input. We collect only the data needed to operate the site, process purchases and respond to support requests, and we do not sell personal data.</p><p><a href="/">NewKwLab home</a></p></body></html>');
 for dest_path, src_path in {}.items():
     try:
         data, final, ctype = fetch(SOURCE + src_path)
@@ -113,11 +160,14 @@ for dest_path, src_path in {}.items():
     except Exception as e:
         print('FAIL legal', dest_path, e)
         missing.append(dest_path)
-save('/buy/success/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Thank you - NewKwLab</title></head><body><h1>Thank you for your purchase</h1><p>Your payment was received. Please check your email for your receipt and delivery details. If anything is missing, contact support via the <a href="/buy/">buy page</a>.</p><p><a href="/">NewKwLab home</a></p></body></html>\n')
+# Sprint 013: neutral checkout-status page. No order/session is verified
+# here, so it must not confirm a purchase; noindex and excluded from the
+# sitemap and llms.txt below. Keep the /buy/success/ path unchanged.
+save('/buy/success/index.html', b'<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="robots" content="noindex, nofollow">\n  <title>Checkout status | NewKwLab</title>\n  <meta name="description" content="Check the status of a NewKwLab checkout and find support if you need help with an order.">\n</head>\n<body>\n  <main>\n    <h1>Checkout status</h1>\n    <p>This page does not confirm that a payment or order was completed.</p>\n    <p>If you just completed checkout, please check your email for a receipt or delivery message from the payment provider. If you did not receive one, or if you reached this page directly, no order has been confirmed here.</p>\n    <p><a href="/buy/">Return to the buy page</a> or <a href="/report-watch/support.html">contact support</a> if you need help with an order.</p>\n  </main>\n</body>\n</html>\n')
 for slug in BUYER_SLUGS:
     with open(f'pages/{slug}.html', 'rb') as f:
         save(f'/{slug}/index.html', f.read())
-all_paths = [p for p in paths if p not in skipped] + list(TOOL_ROUTES) + ['/terms/', '/privacy/', '/buy/success/']
+all_paths = [p for p in paths if p not in skipped and p != '/buy/success/'] + list(TOOL_ROUTES) + ['/terms/', '/privacy/']
 for slug in BUYER_SLUGS:
     if f'/{slug}/' not in all_paths:
         all_paths.append(f'/{slug}/')
@@ -127,7 +177,12 @@ def urlset(selected):
 save('/sitemap.xml', urlset(all_paths))
 save('/sitemap-tools.xml', urlset([p for p in all_paths if p.startswith('/tools/')]))
 save('/sitemap-directory.xml', urlset([p for p in all_paths if p.startswith(('/dir/', '/directory/'))])); save('/dir/sitemap.xml', urlset([p for p in all_paths if p.startswith('/dir/')])); save('/translate/sitemap.xml', urlset([p for p in all_paths if p.startswith('/translate/')]))
-if not os.path.exists(os.path.join(OUT, 'llms.txt')):
+llms_path = os.path.join(OUT, 'llms.txt')
+if os.path.exists(llms_path):
+    with open(llms_path, encoding='utf-8', errors='ignore') as f:
+        llms_lines = [ln for ln in f.read().splitlines() if '/buy/success/' not in ln]
+    save('/llms.txt', ('\n'.join(llms_lines) + '\n').encode())
+else:
     lines = ['# NewKwLab', '', '> Independent tools, APIs and photo products.', '']
     lines += [f'- {BASE}{p}' for p in all_paths]
     save('/llms.txt', ('\n'.join(lines) + '\n').encode())
