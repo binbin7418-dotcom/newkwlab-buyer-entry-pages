@@ -1,0 +1,21 @@
+name: mirror-site
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/mirror.yml'
+      - 'mirror.py'
+      - 'pages/**'
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 mirror.py
+      - run: find site -type f | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site
