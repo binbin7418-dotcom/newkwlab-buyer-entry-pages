@@ -1,55 +1,115 @@
-import os, re, shutil, urllib.request, urllib.parse
-BASE='https://newkwlab.com'
-OUT='site'
+import os, re, shutil, sys, urllib.request, urllib.parse
+# Sprint 011: never mirror the live domain (it is this project's own output;
+# soft-404 homepage copies poisoned old routes and sub-sitemaps).
+# Mirror the last known-good immutable production deployment instead:
+# d6655504 (2026-12-28T09:53Z), which still contains the legacy routes.
+SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.dev')
+BASE = 'https://newkwlab.com'
+OUT = 'site'
+EXTRA_ROUTES = ['/buy/', '/buy/success/', '/tools/', '/tools/json-formatter/', '/tools/word-counter/', '/tools/password-generator/', '/tools/qr-code-generator/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html', '/terms/', '/privacy/']
+BUYER_SLUGS = ['n8n', 'mcp', 'agent-skill', 'yt-intel-mcp']
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
-seen=set()
+
 def fetch(url):
-    req=urllib.request.Request(url, headers={'User-Agent':'Mozilla/5.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read(), r.geturl()
+        return r.read(), r.geturl(), r.headers.get_content_type()
+
 def save(path, data):
-    dest=os.path.join(OUT, path.lstrip('/'))
+    dest = os.path.join(OUT, path.lstrip('/'))
     os.makedirs(os.path.dirname(dest) or OUT, exist_ok=True)
-    open(dest,'wb').write(data)
+    with open(dest, 'wb') as f:
+        f.write(data)
     print('saved', path, len(data))
-def page_path(url):
-    p=urllib.parse.urlparse(url).path
-    if p.endswith('/'): return p+'index.html'
-    if '.' not in p.rsplit('/',1)[-1]: return p+'/index.html'
+
+def page_path(p):
+    if p.endswith('/'):
+        return p + 'index.html'
+    if '.' not in p.rsplit('/', 1)[-1]:
+        return p + '/index.html'
     return p
-sitemap,_=fetch(BASE+'/sitemap.xml')
-urls=re.findall(r'<loc>([^<]+)</loc>', sitemap.decode())
-print('sitemap urls', len(urls))
-assets=set()
-for url in urls:
+
+def is_html(data):
+    return data.lstrip()[:15].lower().startswith((b'<!doctype html', b'<html'))
+
+def valid(path, data):
+    head = data.lstrip()[:200].lower()
+    if path.endswith('.xml'):
+        return head.startswith(b'<?xml') or b'<urlset' in head or b'<sitemapindex' in head
+    if path.endswith(('.txt', '.json')) or path in ('/_headers', '/_redirects'):
+        return not is_html(data)
+    return True
+
+sitemap, _, _ = fetch(SOURCE + '/sitemap.xml')
+if not valid('/sitemap.xml', sitemap):
+    sys.exit('source sitemap.xml is not XML')
+paths = []
+for loc in re.findall(r'<loc>([^<]+)</loc>', sitemap.decode()):
+    p = urllib.parse.urlparse(loc).path or '/'
+    if p not in paths:
+        paths.append(p)
+for p in EXTRA_ROUTES:
+    if p not in paths:
+        paths.append(p)
+print('pages', len(paths), 'source', SOURCE)
+assets = set()
+homepage = None
+missing = []
+for p in paths:
     try:
-        data,final=fetch(url)
+        data, final, ctype = fetch(SOURCE + p)
     except Exception as e:
-        print('FAIL',url,e); continue
-    save(page_path(url), data)
-    text=data.decode(errors='ignore')
+        print('FAIL', p, e)
+        missing.append(p)
+        continue
+    if p == '/':
+        homepage = data
+    elif homepage is not None and data == homepage:
+        print('SOFT404 homepage copy, refusing', p)
+        missing.append(p)
+        continue
+    save(page_path(p), data)
+    text = data.decode(errors='ignore')
     for m in re.findall(r'(?:href|src)="([^"]+)"', text):
-        u=urllib.parse.urljoin(BASE+'/', m)
-        if u.startswith(BASE) and re.search(r'\.(css|js|png|jpg|jpeg|gif|svg|ico|webp|json|xml|txt|woff2?)(\?|$)', u):
-            assets.add(u.split('?')[0])
-for name in ['robots.txt','llms.txt','favicon.ico','404.html','_headers','_redirects']:
-    assets.add(BASE+'/'+name)
-for url in sorted(assets):
-    p=urllib.parse.urlparse(url).path
-    if p=='/sitemap.xml': continue
+        u = urllib.parse.urljoin(SOURCE + p, m)
+        if not u.startswith(SOURCE):
+            continue
+        ap = urllib.parse.urlparse(u).path
+        if re.search(r'\.(css|js|png|jpg|jpeg|gif|svg|ico|webp|json|xml|txt|woff2?)$', ap):
+            assets.add(ap)
+for name in ['robots.txt', 'llms.txt', 'favicon.ico', '_headers', '_redirects']:
+    assets.add('/' + name)
+for ap in sorted(assets):
+    if ap in ('/sitemap.xml', '/sitemap-tools.xml', '/sitemap-directory.xml'):
+        continue
     try:
-        data,_=fetch(url)
+        data, final, ctype = fetch(SOURCE + ap)
     except Exception as e:
-        print('asset skip',url,e); continue
-    save(p, data)
-for slug in ['n8n','mcp','agent-skill','yt-intel-mcp']:
-    data=open(f'pages/{slug}.html','rb').read()
-    save(f'/{slug}/index.html', data)
-sm=sitemap.decode()
-for slug in ['n8n','mcp','agent-skill','yt-intel-mcp']:
-    loc=f'{BASE}/{slug}/'
-    if loc not in sm:
-        sm=sm.replace('</urlset>', f'  <url><loc>{loc}</loc></url>\n</urlset>')
-save('/sitemap.xml', sm.encode())
+        print('asset skip', ap, e)
+        continue
+    if not valid(ap, data) or (homepage is not None and data == homepage):
+        print('asset invalid/soft404, skipping', ap)
+        continue
+    save(ap, data)
+for slug in BUYER_SLUGS:
+    with open(f'pages/{slug}.html', 'rb') as f:
+        save(f'/{slug}/index.html', f.read())
+all_paths = list(paths)
+for slug in BUYER_SLUGS:
+    if f'/{slug}/' not in all_paths:
+        all_paths.append(f'/{slug}/')
+def urlset(selected):
+    rows = ''.join(f'  <url><loc>{BASE}{p}</loc></url>\n' for p in selected)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + '</urlset>\n').encode()
+save('/sitemap.xml', urlset(all_paths))
+save('/sitemap-tools.xml', urlset([p for p in all_paths if p.startswith('/tools/')]))
+save('/sitemap-directory.xml', urlset([p for p in all_paths if p.startswith(('/dir/', '/directory/'))]))
+if not os.path.exists(os.path.join(OUT, 'llms.txt')):
+    lines = ['# NewKwLab', '', '> Independent tools, APIs and photo products.', '']
+    lines += [f'- {BASE}{p}' for p in all_paths]
+    save('/llms.txt', ('\n'.join(lines) + '\n').encode())
+save('/404.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page not found - NewKwLab</title></head><body><h1>Page not found</h1><p><a href="/">NewKwLab home</a></p></body></html>\n')
+if missing:
+    sys.exit('missing required pages: ' + ', '.join(missing))
 print('done')
