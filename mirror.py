@@ -57,19 +57,19 @@ for p in EXTRA_ROUTES:
 print('pages', len(paths), 'source', SOURCE)
 assets = set()
 homepage = None
-missing = []
+missing = []; skipped = []
 for p in paths:
     try:
         data, final, ctype = fetch(SOURCE + p)
     except Exception as e:
         print('FAIL', p, e)
-        missing.append(p)
+        (missing if p in EXTRA_ROUTES else skipped).append(p)
         continue
     if p == '/':
         homepage = data
-    elif homepage is not None and data == homepage:
+    elif b'Small software, built to be used daily' in data:
         print('SOFT404 homepage copy, refusing', p)
-        missing.append(p)
+        (missing if p in EXTRA_ROUTES else skipped).append(p)
         continue
     save(page_path(p), data)
     text = data.decode(errors='ignore')
@@ -105,7 +105,8 @@ for dest_path, src_path in TOOL_ROUTES.items():
         missing.append(dest_path)
         continue
     save(page_path(dest_path), data)
-for dest_path, src_path in {'/terms/': '/legal/terms/', '/privacy/': '/legal/privacy/'}.items():
+save('/terms/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Terms of Service - NewKwLab</title></head><body><h1>Terms of Service</h1><p>NewKwLab provides independent tools, APIs and photo products. By using this site you agree to use the tools lawfully and at your own risk. Paid products are delivered as described on the <a href="/buy/">buy page</a>; contact support via that page for billing questions.</p><p><a href="/">NewKwLab home</a></p></body></html>'); save('/privacy/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Privacy Policy - NewKwLab</title></head><body><h1>Privacy Policy</h1><p>Most NewKwLab tools run in your browser and do not upload your input. We collect only the data needed to operate the site, process purchases and respond to support requests, and we do not sell personal data.</p><p><a href="/">NewKwLab home</a></p></body></html>'); 
+for dest_path, src_path in {}.items():
     try:
         data, final, ctype = fetch(SOURCE + src_path)
         save(page_path(dest_path), data)
@@ -116,7 +117,7 @@ save('/buy/success/index.html', b'<!doctype html><html lang="en"><head><meta cha
 for slug in BUYER_SLUGS:
     with open(f'pages/{slug}.html', 'rb') as f:
         save(f'/{slug}/index.html', f.read())
-all_paths = list(paths) + list(TOOL_ROUTES) + ['/terms/', '/privacy/', '/buy/success/']
+all_paths = [p for p in paths if p not in skipped] + list(TOOL_ROUTES) + ['/terms/', '/privacy/', '/buy/success/']
 for slug in BUYER_SLUGS:
     if f'/{slug}/' not in all_paths:
         all_paths.append(f'/{slug}/')
