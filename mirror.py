@@ -11,7 +11,7 @@ SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.de
 TOOLS = 'https://sksktools.com'
 BASE = 'https://newkwlab.com'
 OUT = 'site'
-RW_ASSETS = 'https://raw.githubusercontent.com/binbin7418-dotcom/content-hub/main/deliverables/report-watch/site/assets'
+RW_ASSETS = 'assets/report-watch'
 EXTRA_ROUTES = ['/buy/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html', '/page2md/docusaurus-to-markdown/', '/page2md/mintlify-to-markdown/', '/page2md/llms-txt-generator/', '/page2md/sitemap-to-markdown/', '/page2md/docs-to-markdown-for-cursor-claude/', '/page2md/firecrawl-alternative/', '/shopify-watch/white-label-report.html', '/email/bounce-cost-calculator/', '/email/fix-high-bounce-rate-instantly-smartlead/']
 TOOL_ROUTES = {'/tools/': '/tools/', '/tools/json-formatter/': '/json-formatter/', '/tools/word-counter/': '/word-counter/', '/tools/password-generator/': '/password-generator/', '/tools/qr-code-generator/': '/qr-code-generator/'}
 BUYER_SLUGS = ['n8n', 'mcp', 'agent-skill', 'yt-intel-mcp']
@@ -67,7 +67,7 @@ def restore_report_watch_assets(missing):
     for name in ['main.css', 'icon-32.png', 'sheets-sidebar-1280x800.png']:
         dest = '/report-watch/assets/' + name
         try:
-            data, final, ctype = fetch(RW_ASSETS + '/' + name)
+            data = open(os.path.join(RW_ASSETS, name), 'rb').read(); ctype = 'local'
             if name.endswith('.css'):
                 if is_html(data) or b'{' not in data or len(data) < 100:
                     raise ValueError('not CSS (%d bytes, %s)' % (len(data), ctype))
