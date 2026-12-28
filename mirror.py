@@ -7,7 +7,7 @@ SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.de
 TOOLS = 'https://sksktools.com'
 BASE = 'https://newkwlab.com'
 OUT = 'site'
-EXTRA_ROUTES = ['/buy/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html']
+EXTRA_ROUTES = ['/buy/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html', '/page2md/docusaurus-to-markdown/', '/page2md/mintlify-to-markdown/', '/page2md/llms-txt-generator/', '/page2md/sitemap-to-markdown/', '/page2md/docs-to-markdown-for-cursor-claude/', '/page2md/firecrawl-alternative/', '/shopify-watch/white-label-report.html', '/email/bounce-cost-calculator/', '/email/fix-high-bounce-rate-instantly-smartlead/']
 TOOL_ROUTES = {'/tools/': '/tools/', '/tools/json-formatter/': '/json-formatter/', '/tools/word-counter/': '/word-counter/', '/tools/password-generator/': '/password-generator/', '/tools/qr-code-generator/': '/qr-code-generator/'}
 BUYER_SLUGS = ['n8n', 'mcp', 'agent-skill', 'yt-intel-mcp']
 shutil.rmtree(OUT, ignore_errors=True)
@@ -126,7 +126,7 @@ def urlset(selected):
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + '</urlset>\n').encode()
 save('/sitemap.xml', urlset(all_paths))
 save('/sitemap-tools.xml', urlset([p for p in all_paths if p.startswith('/tools/')]))
-save('/sitemap-directory.xml', urlset([p for p in all_paths if p.startswith(('/dir/', '/directory/'))]))
+save('/sitemap-directory.xml', urlset([p for p in all_paths if p.startswith(('/dir/', '/directory/'))])); save('/dir/sitemap.xml', urlset([p for p in all_paths if p.startswith('/dir/')])); save('/translate/sitemap.xml', urlset([p for p in all_paths if p.startswith('/translate/')]))
 if not os.path.exists(os.path.join(OUT, 'llms.txt')):
     lines = ['# NewKwLab', '', '> Independent tools, APIs and photo products.', '']
     lines += [f'- {BASE}{p}' for p in all_paths]
