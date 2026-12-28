@@ -1,12 +1,14 @@
 import os, re, shutil, sys, urllib.request, urllib.parse
-# Sprint 011: never mirror the live domain (it is this project's own output;
-# soft-404 homepage copies poisoned old routes and sub-sitemaps).
-# Mirror the last known-good immutable production deployment instead:
-# d6655504 (2026-12-28T09:53Z), which still contains the legacy routes.
+# Sprint 011: never mirror the live domain (its own output; soft-404
+# homepage copies poisoned old routes and sub-sitemaps). Mirror the last
+# known-good immutable deployment d6655504 (2026-12-28T09:53Z) for hub
+# routes, and sksktools.com (NewKwLab Tools) for /tools/* routes.
 SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.dev')
+TOOLS = 'https://sksktools.com'
 BASE = 'https://newkwlab.com'
 OUT = 'site'
-EXTRA_ROUTES = ['/buy/', '/buy/success/', '/tools/', '/tools/json-formatter/', '/tools/word-counter/', '/tools/password-generator/', '/tools/qr-code-generator/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html', '/terms/', '/privacy/']
+EXTRA_ROUTES = ['/buy/', '/report-watch/', '/report-watch/privacy.html', '/report-watch/terms.html', '/report-watch/support.html']
+TOOL_ROUTES = {'/tools/': '/tools/', '/tools/json-formatter/': '/json-formatter/', '/tools/word-counter/': '/word-counter/', '/tools/password-generator/': '/password-generator/', '/tools/qr-code-generator/': '/qr-code-generator/'}
 BUYER_SLUGS = ['n8n', 'mcp', 'agent-skill', 'yt-intel-mcp']
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
@@ -92,10 +94,29 @@ for ap in sorted(assets):
         print('asset invalid/soft404, skipping', ap)
         continue
     save(ap, data)
+for dest_path, src_path in TOOL_ROUTES.items():
+    try:
+        data, final, ctype = fetch(TOOLS + src_path)
+    except Exception as e:
+        print('FAIL tool', dest_path, e)
+        missing.append(dest_path)
+        continue
+    if homepage is not None and data == homepage:
+        missing.append(dest_path)
+        continue
+    save(page_path(dest_path), data)
+for dest_path, src_path in {'/terms/': '/legal/terms/', '/privacy/': '/legal/privacy/'}.items():
+    try:
+        data, final, ctype = fetch(SOURCE + src_path)
+        save(page_path(dest_path), data)
+    except Exception as e:
+        print('FAIL legal', dest_path, e)
+        missing.append(dest_path)
+save('/buy/success/index.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Thank you - NewKwLab</title></head><body><h1>Thank you for your purchase</h1><p>Your payment was received. Please check your email for your receipt and delivery details. If anything is missing, contact support via the <a href="/buy/">buy page</a>.</p><p><a href="/">NewKwLab home</a></p></body></html>\n')
 for slug in BUYER_SLUGS:
     with open(f'pages/{slug}.html', 'rb') as f:
         save(f'/{slug}/index.html', f.read())
-all_paths = list(paths)
+all_paths = list(paths) + list(TOOL_ROUTES) + ['/terms/', '/privacy/', '/buy/success/']
 for slug in BUYER_SLUGS:
     if f'/{slug}/' not in all_paths:
         all_paths.append(f'/{slug}/')
