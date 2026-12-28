@@ -1,0 +1,11 @@
+{
+  "customizations": {
+    "codespaces": {
+      "repositories": {
+        "binbin7418-dotcom/content-hub": {
+          "permissions": { "contents": "read" }
+        }
+      }
+    }
+  }
+}
