@@ -64,7 +64,7 @@ def restore_report_watch_assets(missing):
     # Sprint 013: these 3 assets 404 on the mirrored deployment. Restore the
     # authorized originals; a missing/invalid asset fails the build instead
     # of silently shipping another 404 or an HTML soft-404 body.
-    for name in ['main.css', 'icon-32.png', 'sheets-sidebar.png']:
+    for name in ['main.css', 'icon-32.png', 'sheets-sidebar-1280x800.png']:
         dest = '/report-watch/assets/' + name
         try:
             data, final, ctype = fetch(RW_ASSETS + '/' + name)
