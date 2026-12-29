@@ -190,3 +190,55 @@ save('/404.html', b'<!doctype html><html lang="en"><head><meta charset="utf-8"><
 if missing:
     sys.exit('missing required pages: ' + ', '.join(missing))
 print('done')
+
+# 016: restore deep pages listed only in sub-sitemaps (dir/tests, translate/image-translator)
+import re as _re
+for _sub in ('/dir/sitemap.xml', '/translate/sitemap.xml'):
+    try:
+        _data, _f, _c = fetch(SOURCE + _sub)
+        _locs = _re.findall(rb'<loc>([^<]+)</loc>', _data)
+    except Exception as e:
+        print('FAIL sub-sitemap', _sub, e)
+        continue
+    for _loc in _locs:
+        _p = urlparse(_loc.decode()).path
+        if _p in paths or _p in all_paths:
+            continue
+        try:
+            _d, _f, _c = fetch(SOURCE + _p)
+        except Exception as e:
+            print('FAIL deep', _p, e)
+            missing.append(_p)
+            continue
+        if homepage is not None and _d == homepage:
+            missing.append(_p)
+            continue
+        save(page_path(_p), _d)
+        paths.append(_p)
+        all_paths.append(_p)
+        print('deep restored', _p)
+# 016-C1: EmailCheck pages from emd repo (source deployment is stale)
+_EMD = 'https://raw.githubusercontent.com/binbin7418-dotcom/emd-emailcheck-site/main/'
+for _p in list(all_paths):
+    if not _p.startswith('/email/'):
+        continue
+    _rel = _p[len('/email/'):]
+    _rel = (_rel + 'index.html') if (_rel == '' or _rel.endswith('/')) else _rel
+    try:
+        _d, _f, _c = fetch(_EMD + _rel)
+    except Exception as e:
+        print('email override skip', _p, e)
+        continue
+    save(page_path(_p), _d)
+    print('email override', _p)
+try:
+    _d, _f, _c = fetch(_EMD + 'assets/app.js')
+    save('/email/assets/app.js', _d)
+except Exception as e:
+    print('email asset skip', e)
+save('/sitemap.xml', urlset(all_paths))
+save('/dir/sitemap.xml', urlset([p for p in all_paths if p.startswith('/dir/')]))
+save('/translate/sitemap.xml', urlset([p for p in all_paths if p.startswith('/translate/')]))
+print('016 counts dir/translate', len([p for p in all_paths if p.startswith('/dir/')]), len([p for p in all_paths if p.startswith('/translate/')]))
+if missing:
+    sys.exit('missing required pages: ' + ', '.join(missing))
