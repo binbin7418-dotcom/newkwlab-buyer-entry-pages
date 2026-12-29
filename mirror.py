@@ -259,7 +259,7 @@ def _file(p):
 def _valid(p,d):
     if not d: return False
     ext=os.path.splitext(_dest(p))[1].lower(); head=d[:512].lstrip().lower()
-    if ext in ('.html','.htm'): return (b'<html' in d[:4096].lower() or head.startswith(b'<!doctype')) and not (p!='/' and d==_home)
+    if ext in ('.html','.htm'): return (b'<html' in d[:4096].lower() or head.startswith(b'<!doctype')) and not (p not in ('/','/index.html') and d==_home)
     if ext in ('.css','.js','.mjs','.json','.txt','.md','.csv'): return not head.startswith((b'<!doctype',b'<html'))
     if ext=='.xml': return head.startswith(b'<?xml') or b'<urlset' in head or b'<sitemapindex' in head
     if ext=='.png': return d.startswith(b'\x89PNG')
