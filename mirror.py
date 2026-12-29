@@ -1,4 +1,4 @@
-import os, re, shutil, struct, sys, urllib.request, urllib.parse
+import os, re, shutil, struct, sys, urllib.request, urllib.parse, concurrent.futures
 # Sprint 011: never mirror the live domain (its own output; soft-404
 # homepage copies poisoned old routes and sub-sitemaps). Mirror the last
 # known-good immutable deployment d6655504 (2026-12-28T09:53Z) for hub
@@ -301,7 +301,7 @@ try:
         _email_paths.append('/email'+(_pp if _pp.startswith('/') else '/'+_pp))
 except Exception as e:
     _gate.append('emd sitemap fetch failed: '+str(e))
-for _p,_ok in zip(_email_paths,__import__('concurrent.futures').ThreadPoolExecutor(16).map(_recover,_email_paths)):
+for _p,_ok in zip(_email_paths,concurrent.futures.ThreadPoolExecutor(16).map(_recover,_email_paths)):
     if not _ok: _gate.append('email page unrecoverable '+_p)
 print('017 email inventory',len(_email_paths))
 # 017-B: every sitemap loc on disk must exist; recover or fail
