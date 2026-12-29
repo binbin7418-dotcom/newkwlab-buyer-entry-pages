@@ -21,7 +21,7 @@ os.makedirs(OUT)
 
 def fetch(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=10) as r:
         return r.read(), r.geturl(), r.headers.get_content_type()
 
 
@@ -276,7 +276,7 @@ def _sources(p):
     elif p.startswith('/tools/'):
         out += [TOOLS+p[6:], SOURCE+p, TOOLS+p]
     else:
-        out += [SOURCE+p, TOOLS+p]
+        out += [SOURCE+p]+([TOOLS+p] if p in TOOL_ROUTES.values() else [])
     return list(dict.fromkeys(out))
 def _recover(p):
     for u in _sources(p):
@@ -301,8 +301,8 @@ try:
         _email_paths.append('/email'+(_pp if _pp.startswith('/') else '/'+_pp))
 except Exception as e:
     _gate.append('emd sitemap fetch failed: '+str(e))
-for _p in _email_paths:
-    if not _recover(_p): _gate.append('email page unrecoverable '+_p)
+for _p,_ok in zip(_email_paths,__import__('concurrent.futures').ThreadPoolExecutor(16).map(_recover,_email_paths)):
+    if not _ok: _gate.append('email page unrecoverable '+_p)
 print('017 email inventory',len(_email_paths))
 # 017-B: every sitemap loc on disk must exist; recover or fail
 def _sitemap_locs():
