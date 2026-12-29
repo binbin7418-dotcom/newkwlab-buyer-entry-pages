@@ -315,11 +315,7 @@ def _sitemap_locs():
                     u=urllib.parse.urlparse(_html.unescape(loc.strip()))
                     if u.netloc in ('','newkwlab.com','www.newkwlab.com'): locs.add(u.path or '/')
     return sorted(locs)
-for _p in _sitemap_locs():
-    if _p.endswith('.xml'): continue
-    f=_file(_p)
-    if not f or not _valid(_p,open(f,'rb').read()):
-        if not _recover(_p): _gate.append('sitemap loc missing '+_p)
+_need=[_p for _p in _sitemap_locs() if not _p.endswith('.xml') and (not _file(_p) or not _valid(_p,open(_file(_p),'rb').read()))]; [_gate.append('sitemap loc missing '+_p) for _p,_ok in zip(_need,concurrent.futures.ThreadPoolExecutor(24).map(_recover,_need)) if not _ok]
 # 017-C: internal reference closure over ALL html/css (href/src/srcset/poster/action/url())
 _BUYER={'/mcp/','/agent-skill/','/yt-intel-mcp/','/n8n/'}
 def _refs():
@@ -348,16 +344,12 @@ def _refs():
     return refs
 for _round in range(6):
     _prev=set(_missing); _missing=[]
-    for _p,_from in sorted(_refs().items()):
-        if _p in _BUYER: continue
-        f=_file(_p)
-        if f and _valid(_p,open(f,'rb').read()): continue
-        if _p in _failed or not _recover(_p): _failed.add(_p); _missing.append(_p)
+    _need=[_p for _p in sorted(_refs()) if _p not in _BUYER and _p not in _failed and (not _file(_p) or not _valid(_p,open(_file(_p),'rb').read()))]; _missing=[_p for _p,_ok in zip(_need,concurrent.futures.ThreadPoolExecutor(24).map(_recover,_need)) if not _ok]; _failed.update(_missing)
     print('017 closure round',_round,'missing',len(_missing))
     if not _missing or set(_missing)==_prev: break
 else:
     _missing=_missing
-for _p in _missing: _gate.append('internal ref missing '+_p+' referenced by '+','.join(sorted(_refs().get(_p,[]))[:3]))
+for _p in _missing: _gate.append('internal ref missing '+_p)
 # 017-D: regenerate email/tools sitemaps + llms from verified inventory, then re-check locs
 if _email_paths: save('/sitemap-email.xml',urlset(_email_paths))
 _tools=sorted({p for p in _sitemap_locs() if p.startswith('/tools/')} | {'/tools/'+r+'/' for r in TOOL_ROUTES})
