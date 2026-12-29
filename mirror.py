@@ -201,7 +201,7 @@ for _sub in ('/dir/sitemap.xml', '/translate/sitemap.xml'):
         print('FAIL sub-sitemap', _sub, e)
         continue
     for _loc in _locs:
-        _p = urlparse(_loc.decode()).path
+        _p = urllib.parse.urlparse(_loc.decode()).path
         if _p in paths or _p in all_paths:
             continue
         try:
