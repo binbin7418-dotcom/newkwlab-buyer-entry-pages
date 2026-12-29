@@ -242,3 +242,156 @@ save('/translate/sitemap.xml', urlset([p for p in all_paths if p.startswith('/tr
 print('016 counts dir/translate', len([p for p in all_paths if p.startswith('/dir/')]), len([p for p in all_paths if p.startswith('/translate/')]))
 if missing:
     sys.exit('missing required pages: ' + ', '.join(missing))
+
+# 017: full inventory recovery + acceptance gate (fail build, never silently skip)
+import html as _html, json as _json
+_EMD_RAW='https://raw.githubusercontent.com/binbin7418-dotcom/emd-emailcheck-site/main/'
+_gate=[]; _recovered=[]
+_home=open(os.path.join(OUT,'index.html'),'rb').read() if os.path.exists(os.path.join(OUT,'index.html')) else b''
+def _dest(p):
+    if p.endswith('/'): return p+'index.html'
+    return p if '.' in p.rsplit('/',1)[-1] else p+'/index.html'
+def _file(p):
+    for c in dict.fromkeys([p,_dest(p),p+'.html',p.rstrip('/')+'/index.html']):
+        f=os.path.join(OUT,c.lstrip('/'))
+        if os.path.isfile(f): return f
+    return None
+def _valid(p,d):
+    if not d: return False
+    ext=os.path.splitext(_dest(p))[1].lower(); head=d[:512].lstrip().lower()
+    if ext in ('.html','.htm'): return (b'<html' in d[:4096].lower() or head.startswith(b'<!doctype')) and not (p!='/' and d==_home)
+    if ext in ('.css','.js','.mjs','.json','.txt','.md','.csv'): return not head.startswith((b'<!doctype',b'<html'))
+    if ext=='.xml': return head.startswith(b'<?xml') or b'<urlset' in head or b'<sitemapindex' in head
+    if ext=='.png': return d.startswith(b'\x89PNG')
+    if ext in ('.jpg','.jpeg'): return d.startswith(b'\xff\xd8')
+    if ext=='.gif': return d.startswith(b'GIF')
+    if ext=='.webp': return d[:4]==b'RIFF' and d[8:12]==b'WEBP'
+    if ext=='.svg': return b'<svg' in d[:4096].lower()
+    if ext=='.ico': return d.startswith((b'\x00\x00\x01\x00',b'\x89PNG'))
+    return not head.startswith((b'<!doctype',b'<html'))
+def _sources(p):
+    out=[]
+    if p.startswith('/email/'):
+        rel=p[7:]; out += [_EMD_RAW+(_dest('/'+rel).lstrip('/')), SOURCE+p]
+    elif p.startswith('/tools/'):
+        out += [TOOLS+p[6:], SOURCE+p, TOOLS+p]
+    else:
+        out += [SOURCE+p, TOOLS+p]
+    return list(dict.fromkeys(out))
+def _recover(p):
+    for u in _sources(p):
+        try: d,_,_=fetch(u)
+        except Exception: continue
+        if _valid(p,d):
+            if p.startswith('/email/') and _dest(p).endswith('.html'): d=_email_rewrite(d)
+            save(_dest(p),d); _recovered.append(p); print('017 recovered',p,'from',u); return True
+    return False
+def _email_rewrite(d):
+    t=d.decode('utf-8','ignore')
+    t=t.replace('https://email.newkwlab.com','https://newkwlab.com/email').replace('https://newkwlab.com/email/email/','https://newkwlab.com/email/')
+    t=_re.sub(r'((?:href|src|action)=["\'])/(?!email/)',r'\1/email/',t)
+    t=_re.sub(r'url\(\s*(["\']?)/(?!email/)',r'url(\1/email/',t)
+    return t.encode()
+# 017-A: EmailCheck inventory from emd sitemap (source of truth), recover every page
+_email_paths=[]
+try:
+    _sm,_,_=fetch(_EMD_RAW+'sitemap.xml')
+    for _loc in _re.findall(rb'<loc>([^<]+)</loc>',_sm):
+        _pp=urllib.parse.urlparse(_loc.decode().strip()).path or '/'
+        _email_paths.append('/email'+(_pp if _pp.startswith('/') else '/'+_pp))
+except Exception as e:
+    _gate.append('emd sitemap fetch failed: '+str(e))
+for _p in _email_paths:
+    if not _recover(_p): _gate.append('email page unrecoverable '+_p)
+print('017 email inventory',len(_email_paths))
+# 017-B: every sitemap loc on disk must exist; recover or fail
+def _sitemap_locs():
+    locs=set()
+    for root,_,files in os.walk(OUT):
+        for fn in files:
+            if fn.startswith('sitemap') and fn.endswith('.xml'):
+                t=open(os.path.join(root,fn),encoding='utf-8',errors='ignore').read()
+                for loc in _re.findall(r'<loc>([^<]+)</loc>',t):
+                    u=urllib.parse.urlparse(_html.unescape(loc.strip()))
+                    if u.netloc in ('','newkwlab.com','www.newkwlab.com'): locs.add(u.path or '/')
+    return sorted(locs)
+for _p in _sitemap_locs():
+    if _p.endswith('.xml'): continue
+    f=_file(_p)
+    if not f or not _valid(_p,open(f,'rb').read()):
+        if not _recover(_p): _gate.append('sitemap loc missing '+_p)
+# 017-C: internal reference closure over ALL html/css (href/src/srcset/poster/action/url())
+_BUYER={'/mcp/','/agent-skill/','/yt-intel-mcp/','/n8n/'}
+def _refs():
+    refs={}
+    for root,_,files in os.walk(OUT):
+        for fn in files:
+            if not fn.lower().endswith(('.html','.htm','.css')): continue
+            fp=os.path.join(root,fn); rel='/'+os.path.relpath(fp,OUT).replace(os.sep,'/')
+            page=rel[:-10] if rel.endswith('/index.html') else rel
+            t=open(fp,encoding='utf-8',errors='ignore').read()
+            vals=_re.findall(r'(?:href|src|poster|action|data-src)\s*=\s*["\']([^"\']+)["\']',t,_re.I)
+            for ss in _re.findall(r'srcset\s*=\s*["\']([^"\']+)["\']',t,_re.I):
+                vals += [x.strip().split()[0] for x in ss.split(',') if x.strip()]
+            vals += _re.findall(r'url\(\s*["\']?([^"\')]+)',t,_re.I)
+            for v in vals:
+                v=_html.unescape(v).strip()
+                if not v or v.startswith(('#','mailto:','tel:','data:','javascript:','blob:')) or any(c in v for c in '{}<>$\\'): continue
+                u=urllib.parse.urlparse(urllib.parse.urljoin(BASE+page,v))
+                if u.netloc=='email.newkwlab.com': p='/email'+u.path
+                elif u.netloc in ('newkwlab.com','www.newkwlab.com',''): p=u.path
+                elif u.netloc in ('sksktools.com','www.sksktools.com'): p='/tools'+u.path
+                else: continue
+                p=urllib.parse.unquote(p or '/')
+                if p.startswith(('/cdn-cgi/','/api/')) or '/api/' in p and not p.endswith('/'): continue
+                refs.setdefault(p,set()).add(page)
+    return refs
+for _round in range(6):
+    _missing=[]
+    for _p,_from in sorted(_refs().items()):
+        if _p in _BUYER: continue
+        f=_file(_p)
+        if f and _valid(_p,open(f,'rb').read()): continue
+        if not _recover(_p): _missing.append(_p)
+    print('017 closure round',_round,'missing',len(_missing))
+    if not _missing: break
+else:
+    _missing=_missing
+for _p in _missing: _gate.append('internal ref missing '+_p+' referenced by '+','.join(sorted(_refs().get(_p,[]))[:3]))
+# 017-D: regenerate email/tools sitemaps + llms from verified inventory, then re-check locs
+if _email_paths: save('/sitemap-email.xml',urlset(_email_paths))
+_tools=sorted({p for p in _sitemap_locs() if p.startswith('/tools/')} | {'/tools/'+r+'/' for r in TOOL_ROUTES})
+_tools=[p for p in _tools if _file(p)]
+if _tools: save('/sitemap-tools.xml',urlset(_tools))
+_all=sorted(set(_sitemap_locs())|set(_email_paths))
+_main=[p for p in _all if not p.startswith(('/dir/','/translate/','/email/','/tools/')) and not p.endswith('.xml') and _file(p)]
+save('/sitemap.xml',urlset(_main))
+try:
+    _ll=open(os.path.join(OUT,'llms.txt'),encoding='utf-8',errors='ignore').read()
+except Exception: _ll='# NewKwLab\n'
+_add=[BASE+p for p in _email_paths+_tools if BASE+p not in _ll]
+if _add: save('/llms.txt',(_ll.rstrip()+'\n\n## EmailCheck and tools\n'+'\n'.join('- '+u for u in _add)+'\n').encode())
+for _p in _sitemap_locs():
+    if _p.endswith('.xml'):
+        if not _file(_p): _gate.append('sub-sitemap missing '+_p)
+    elif not _file(_p): _gate.append('final sitemap loc missing '+_p)
+# 017-E: gate - empty/invalid/homepage-copy files anywhere in output
+_pages=_assets=0
+for root,_,files in os.walk(OUT):
+    for fn in files:
+        fp=os.path.join(root,fn); rel='/'+os.path.relpath(fp,OUT).replace(os.sep,'/'); d=open(fp,'rb').read()
+        if fn=='index.html': _pages+=1
+        elif os.path.splitext(fn)[1].lower() in ('.css','.js','.png','.jpg','.jpeg','.gif','.webp','.svg','.ico','.woff','.woff2','.ttf','.mp4','.webm','.pdf'): _assets+=1
+        if not d: _gate.append('empty file '+rel)
+        elif not _valid(rel,d): _gate.append('invalid content '+rel)
+_manifest={'email_pages':len(_email_paths),'tools_pages':len(_tools),'pages':_pages,'assets':_assets,'recovered':sorted(set(_recovered)),'gate_errors':sorted(set(_gate))}
+save('/_inventory.json',_json.dumps(_manifest,ensure_ascii=False,indent=1).encode())
+print('017 GATE counts',_manifest['pages'],'pages',_manifest['assets'],'assets',len(_email_paths),'email',len(_tools),'tools recovered',len(set(_recovered)))
+if _gate:
+    print('017 GATE FAIL'); [print(' -',g) for g in sorted(set(_gate))]
+    sys.exit('017 acceptance gate failed: '+str(len(set(_gate)))+' errors')
+print('017 GATE PASS')
+
+_sub=sorted('/'+f for f in os.listdir(OUT) if f.startswith('sitemap-') and f.endswith('.xml'))
+save('/sitemap.xml',('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<sitemap><loc>'+BASE+p+'</loc></sitemap>\n' for p in _sub)+'</sitemapindex>\n').encode())
+print('017 sitemap index',_sub)
