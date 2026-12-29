@@ -193,9 +193,10 @@ print('done')
 
 # 016: restore deep pages listed only in sub-sitemaps (dir/tests, translate/image-translator)
 import re as _re
+_SUB_SOURCE = 'https://eba41e19.newkwlab-hub.pages.dev'
 for _sub in ('/dir/sitemap.xml', '/translate/sitemap.xml'):
     try:
-        _data, _f, _c = fetch(SOURCE + _sub)
+        _data, _f, _c = fetch(_SUB_SOURCE + _sub)
         _locs = _re.findall(rb'<loc>([^<]+)</loc>', _data)
     except Exception as e:
         print('FAIL sub-sitemap', _sub, e)
@@ -205,7 +206,7 @@ for _sub in ('/dir/sitemap.xml', '/translate/sitemap.xml'):
         if _p in paths or _p in all_paths:
             continue
         try:
-            _d, _f, _c = fetch(SOURCE + _p)
+            _d, _f, _c = fetch(_SUB_SOURCE + _p)
         except Exception as e:
             print('FAIL deep', _p, e)
             missing.append(_p)
