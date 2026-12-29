@@ -339,7 +339,7 @@ def _refs():
                 elif u.netloc in ('sksktools.com','www.sksktools.com'): p='/tools'+u.path
                 else: continue
                 p=urllib.parse.unquote(p or '/')
-                if p.startswith(('/cdn-cgi/','/api/')) or '/api/' in p and not p.endswith('/'): continue
+                if p.startswith(('/cdn-cgi/','/api/','/dir/go/')) or 'data:' in p or '"' in p or '[' in p or len(p)>300: continue
                 refs.setdefault(p,set()).add(page)
     return refs
 for _round in range(6):
