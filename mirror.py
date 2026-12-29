@@ -246,7 +246,7 @@ if missing:
 # 017: full inventory recovery + acceptance gate (fail build, never silently skip)
 import html as _html, json as _json
 _EMD_RAW='https://raw.githubusercontent.com/binbin7418-dotcom/emd-emailcheck-site/main/'
-_gate=[]; _recovered=[]
+_gate=[]; _recovered=[]; _failed=set(); _prev=set(); _missing=[]
 _home=open(os.path.join(OUT,'index.html'),'rb').read() if os.path.exists(os.path.join(OUT,'index.html')) else b''
 def _dest(p):
     if p.endswith('/'): return p+'index.html'
@@ -347,14 +347,14 @@ def _refs():
                 refs.setdefault(p,set()).add(page)
     return refs
 for _round in range(6):
-    _missing=[]
+    _prev=set(_missing); _missing=[]
     for _p,_from in sorted(_refs().items()):
         if _p in _BUYER: continue
         f=_file(_p)
         if f and _valid(_p,open(f,'rb').read()): continue
-        if not _recover(_p): _missing.append(_p)
+        if _p in _failed or not _recover(_p): _failed.add(_p); _missing.append(_p)
     print('017 closure round',_round,'missing',len(_missing))
-    if not _missing: break
+    if not _missing or set(_missing)==_prev: break    _prev=set(_missing)
 else:
     _missing=_missing
 for _p in _missing: _gate.append('internal ref missing '+_p+' referenced by '+','.join(sorted(_refs().get(_p,[]))[:3]))
@@ -365,7 +365,7 @@ _tools=[p for p in _tools if _file(p)]
 if _tools: save('/sitemap-tools.xml',urlset(_tools))
 _all=sorted(set(_sitemap_locs())|set(_email_paths))
 _main=[p for p in _all if not p.startswith(('/dir/','/translate/','/email/','/tools/')) and not p.endswith('.xml') and _file(p)]
-save('/sitemap.xml',urlset(_main))
+save('/sitemap-main.xml',urlset(_main))
 try:
     _ll=open(os.path.join(OUT,'llms.txt'),encoding='utf-8',errors='ignore').read()
 except Exception: _ll='# NewKwLab\n'
