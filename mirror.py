@@ -387,3 +387,19 @@ print('017 GATE PASS')
 _sub=sorted('/'+f for f in os.listdir(OUT) if f.startswith('sitemap-') and f.endswith('.xml'))
 save('/sitemap.xml',('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<sitemap><loc>'+BASE+p+'</loc></sitemap>\n' for p in _sub)+'</sitemapindex>\n').encode())
 print('017 sitemap index',_sub)
+
+# 017-F: tools shared assets live at /assets on sksktools; mirror them under /tools/assets and rewrite
+for _a in ('/assets/style.css','/assets/app.js','/assets/tools.js','/assets/main.js'):
+    try:
+        _d,_,_=fetch(TOOLS+_a)
+        if _valid(_a,_d): save('/tools'+_a,_d); save(_a,_d)
+    except Exception: pass
+for _root,_,_files in os.walk(os.path.join(OUT,'tools')):
+    for _fn in _files:
+        if _fn.endswith('.html'):
+            _fp=os.path.join(_root,_fn); _t=open(_fp,encoding='utf-8',errors='ignore').read()
+            _t2=_t.replace('https://sksktools.com/assets/','/tools/assets/').replace('href="/assets/','href="/tools/assets/').replace('src="/assets/','src="/tools/assets/')
+            if _t2!=_t: open(_fp,'w',encoding='utf-8').write(_t2)
+_sub=sorted(set(_sub+[p for p in ('/dir/sitemap.xml','/translate/sitemap.xml') if _file(p)]))
+save('/sitemap.xml',('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<sitemap><loc>'+BASE+p+'</loc></sitemap>\n' for p in _sub)+'</sitemapindex>\n').encode())
+print('017 tools assets + sitemap index',_sub)
