@@ -354,7 +354,7 @@ for _round in range(6):
         if f and _valid(_p,open(f,'rb').read()): continue
         if _p in _failed or not _recover(_p): _failed.add(_p); _missing.append(_p)
     print('017 closure round',_round,'missing',len(_missing))
-    if not _missing or set(_missing)==_prev: break    _prev=set(_missing)
+    if not _missing or set(_missing)==_prev: break
 else:
     _missing=_missing
 for _p in _missing: _gate.append('internal ref missing '+_p+' referenced by '+','.join(sorted(_refs().get(_p,[]))[:3]))
