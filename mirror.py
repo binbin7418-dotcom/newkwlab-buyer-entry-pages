@@ -403,3 +403,16 @@ for _root,_,_files in os.walk(os.path.join(OUT,'tools')):
 _sub=sorted(set(_sub+[p for p in ('/dir/sitemap.xml','/translate/sitemap.xml') if _file(p)]))
 save('/sitemap.xml',('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<sitemap><loc>'+BASE+p+'</loc></sitemap>\n' for p in _sub)+'</sitemapindex>\n').encode())
 print('017 tools assets + sitemap index',_sub)
+
+# Restore permanent Waffo /go/* payment shortlinks in _redirects and remove any shadowing site/go/ files
+shutil.rmtree(os.path.join(OUT, 'go'), ignore_errors=True)
+save('/_redirects', (
+    '/go/competitor-trial https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_1LQX712uRaFTwIkUxuDVbi 302\n'
+    '/go/competitor-trial/ https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_1LQX712uRaFTwIkUxuDVbi 302\n'
+    '/go/competitor-starter https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_5TJiqnHodgXEdpcDVXLQE6 302\n'
+    '/go/competitor-starter/ https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_5TJiqnHodgXEdpcDVXLQE6 302\n'
+    '/go/competitor-pro https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_3jKaO0nyxncO81LlvBe6Os 302\n'
+    '/go/competitor-pro/ https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_3jKaO0nyxncO81LlvBe6Os 302\n'
+    '/go/ai-chat-folders-pro https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_4ihwQe0wFpfaTI2qcRIYYY 302\n'
+    '/go/ai-chat-folders-pro/ https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_4ihwQe0wFpfaTI2qcRIYYY 302\n'
+).encode('utf-8'))
