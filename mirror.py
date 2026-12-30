@@ -552,3 +552,12 @@ print('017 GATE PASS')
 with open(os.path.join(OUT, '_routes.json'), 'w', encoding='utf-8') as _rf:
     _rf.write('{"version":1,"include":["/dir/api/stats"],"exclude":["/","/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*"]}')
 print('explicit _routes.json written')
+
+# Email entry: host-level 301 from email subdomain to canonical /email/ path.
+_rp = os.path.join(OUT, '_redirects')
+_old = open(_rp, encoding='utf-8').read() if os.path.exists(_rp) else ''
+_rule = 'https://email.newkwlab.com/* https://newkwlab.com/email/:splat 301\n'
+if _rule.strip() not in _old:
+    with open(_rp, 'w', encoding='utf-8') as _fh:
+        _fh.write(_rule + _old)
+print('email host redirect prepended to _redirects')
