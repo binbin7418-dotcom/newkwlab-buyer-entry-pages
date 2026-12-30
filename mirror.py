@@ -418,3 +418,36 @@ save('/_redirects', (
     '/go/ai-chat-folders-pro https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_4ihwQe0wFpfaTI2qcRIYYY 302\n'
     '/go/ai-chat-folders-pro/ https://pancake.waffo.ai/store/newkwlab-2b60xgzm/product/PROD_4ihwQe0wFpfaTI2qcRIYYY 302\n'
 ).encode('utf-8'))
+
+
+# 018: directory badges, translate example images, full tools sitemap
+import struct as _struct, zlib as _zlib
+def _png(w,h,pixels):
+    raw=b''.join(b'\x00'+b''.join(bytes(pixels(x,y)) for x in range(w)) for y in range(h))
+    def chunk(t,d): return _struct.pack('>I',len(d))+t+d+_struct.pack('>I',_zlib.crc32(t+d)&0xffffffff)
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',_struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+chunk(b'IDAT',_zlib.compress(raw))+chunk(b'IEND',b'')
+_badges=[('listed','Listed on','NewKwLab Directory','#2563eb'),('verified','Verified by','NewKwLab Directory','#059669'),('editors-pick',"Editor's Pick",'NewKwLab Directory','#d97706'),('top-rated','Top Rated on','NewKwLab Directory','#7c3aed')]
+for _slug,_line1,_line2,_color in _badges:
+    _svg=f'''<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120" viewBox="0 0 480 120" role="img" aria-label="{_line1} {_line2}"><rect width="480" height="120" rx="16" fill="#0f172a"/><circle cx="60" cy="60" r="34" fill="{_color}"/><path d="M44 60l11 11 22-24" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text x="116" y="52" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#ffffff">{_line1}</text><text x="116" y="86" font-family="Arial,Helvetica,sans-serif" font-size="24" fill="#cbd5e1">{_line2}</text></svg>'''
+    save(f'/dir/assets/badge/{_slug}.svg',_svg.encode())
+    _rgb=tuple(int(_color[i:i+2],16) for i in (1,3,5))
+    save(f'/dir/assets/badge/{_slug}.png',_png(480,120,lambda x,y,_rgb=_rgb: _rgb if (x-60)**2+(y-60)**2<1156 else (15,23,42)))
+for _lang,_bg,_accent in [('en',(37,99,235),(191,219,254)),('es',(220,38,38),(254,202,202))]:
+    save(f'/translate/assets/example-{_lang}.png',_png(800,500,lambda x,y,_bg=_bg,_accent=_accent: _accent if 60<x<740 and 90<y<150 else (_bg if y<70 or (60<x<740 and 210<y<260) or (60<x<520 and 320<y<370) else (248,250,252))))
+_tool_paths=['/tools/']
+for _root,_dirs,_files in os.walk(os.path.join(OUT,'tools')):
+    if 'index.html' in _files:
+        _rel='/'+os.path.relpath(_root,OUT).replace(os.sep,'/')+'/'
+        if _rel!='/tools/': _tool_paths.append(_rel)
+_tool_paths=sorted(set(_tool_paths))
+# Prefer the tools hub's own 88-tool listing when present, so the sitemap
+# matches the published catalogue even if a page failed to mirror.
+try:
+    _hub=open(os.path.join(OUT,'tools','index.html'),encoding='utf-8',errors='ignore').read()
+    _linked=sorted(set(re.findall(r'href="(/tools/[a-z0-9][a-z0-9-]*/)',_hub)))
+    if len(_linked)>=50: _tool_paths=['/tools/']+_linked
+    print('018 tools hub links',len(_linked))
+except Exception as _e:
+    print('018 tools hub link scan failed',_e)
+save('/sitemap-tools.xml',urlset(_tool_paths))
+print('018 badges 4 svg+png, translate examples 2, sitemap-tools urls',len(_tool_paths))
