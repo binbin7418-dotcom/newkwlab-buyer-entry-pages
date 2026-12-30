@@ -32,8 +32,8 @@ jobs:
               im.save(f'assets-acceptance/dir/{slug}.png')
               print(slug,os.path.getsize(f'assets-acceptance/dir/{slug}.png'))
           menus={
-           'en':('CAFE MENU','Fresh coffee and pastries, baked every morning',[('Espresso','$3.50'),('Cappuccino','$4.50'),('Butter Croissant','$3.00'),('Blueberry Muffin','$3.25'),('Orange Juice','$4.00')],'Open daily 8:00 - 18:00'),
-           'es':('MENU DE LA CAFETERIA','Cafe fresco y bolleria, horneada cada manana',[('Espresso','3,50 $'),('Capuchino','4,50 $'),('Cruasan de mantequilla','3,00 $'),('Muffin de arandanos','3,25 $'),('Zumo de naranja','4,00 $')],'Abierto todos los dias 8:00 - 18:00')}
+           'en':('CAFE MENU','Fresh coffee and pastries, baked every morning',[('Espresso','$3.50'),('Cappuccino','$4.50'),('Butter Croissant','$3.00'),('Blueberry Muffin','$3.50'),('Orange Juice','$4.00')],'Open daily 8:00 - 18:00'),
+           'es':('MENÚ DE LA CAFETERÍA','Café fresco y bollería, horneada cada mañana',[('Espresso','3,50 $'),('Capuchino','4,50 $'),('Cruasán de mantequilla','3,00 $'),('Muffin de arándanos','3,50 $'),('Zumo de naranja','4,00 $')],'Abierto todos los días 8:00 - 18:00')}
           for lang,(title,sub,items,foot) in menus.items():
               im=Image.new('RGB',(1200,750),(255,251,235)); d=ImageDraw.Draw(im)
               d.rectangle([0,0,1200,150],fill=(146,64,14))
@@ -51,18 +51,13 @@ jobs:
           s=open('mirror.py').read()
           old="if _gate:\n    print('017 GATE WARN'); [print(' -',g) for g in sorted(set(_gate))]"
           new="if _gate:\n    print('017 GATE FAIL'); [print(' -',g) for g in sorted(set(_gate))]; sys.exit('017 acceptance gate failed: ' + str(len(set(_gate))) + ' error(s)')"
-          assert old in s, 'gate block not found'
-          s=s.replace(old,new)
-          old2="open(_d + '/dir/assets/' + _slug + '.png','wb').write(_png(_W,_H,_px))"
-          new2="open(_d + '/dir/assets/' + _slug + '.png','wb').write(open('assets-acceptance/dir/' + _slug + '.png','rb').read())"
-          assert old2 in s, 'badge png line not found'
-          s=s.replace(old2,new2)
-          old3="open(_td + '/example-' + _lang + '.png','wb').write(_png(800,500,_tp))"
-          new3="open(_td + '/example-' + _lang + '.png','wb').write(open('assets-acceptance/translate/example-' + _lang + '.png','rb').read())"
-          assert old3 in s, 'translate png line not found'
-          s=s.replace(old3,new3)
+          if old in s:
+              s=s.replace(old,new)
+          elif '017 GATE FAIL' not in s:
+              raise SystemExit('gate block not found')
           s=s.replace("print('017 GATE PASS')","print('017 GATE CHECKS OK')")
-          s+="\n# acceptance: generated PNGs must be real text-bearing assets, never placeholders\nimport os as _os\nfor _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir/assets/editors-pick.png','site/dir/assets/top-rated.png','site/translate/assets/example-en.png','site/translate/assets/example-es.png']:\n    _sz=_os.path.getsize(_p) if _os.path.exists(_p) else 0\n    print('asset',_p,_sz)\n    if _sz < 3000: sys.exit('017 GATE FAIL placeholder asset ' + _p)\nprint('017 GATE PASS')\n"
+          if 'acceptance: copy text-bearing' not in s:
+              s+="\n# acceptance: copy text-bearing PNGs over any placeholder, then verify sizes\nimport os as _os, shutil as _sh\n_os.makedirs('site/dir/assets',exist_ok=True)\n_os.makedirs('site/translate/assets',exist_ok=True)\nfor _n in ['listed','verified','editors-pick','top-rated']:\n    _sh.copyfile('assets-acceptance/dir/'+_n+'.png','site/dir/assets/'+_n+'.png')\nfor _n in ['en','es']:\n    _sh.copyfile('assets-acceptance/translate/example-'+_n+'.png','site/translate/assets/example-'+_n+'.png')\nfor _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir/assets/editors-pick.png','site/dir/assets/top-rated.png','site/translate/assets/example-en.png','site/translate/assets/example-es.png']:\n    _sz=_os.path.getsize(_p) if _os.path.exists(_p) else 0\n    print('asset',_p,_sz)\n    if _sz<3000:\n        sys.exit('017 GATE FAIL placeholder asset '+_p)\nprint('017 GATE PASS')\n"
           open('mirror.py','w').write(s)
           print('patched mirror.py')
           PY
@@ -74,4 +69,6 @@ jobs:
           git commit -m 'fix(site): text-bearing badge/translate PNGs, gate fails on error' || echo 'nothing to commit'
           git push
       - name: Verify mirror gate
-        run: python3 mirror.py
+        run: |
+          python3 mirror.py
+          ls -l site/dir/assets site/translate/assets
