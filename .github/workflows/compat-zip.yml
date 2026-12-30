@@ -1,0 +1,14 @@
+name: compat-zip
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/compat-zip.yml', 'emailcheck-compat/**']
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emailcheck-compat
+          path: emailcheck-compat/_worker.js
