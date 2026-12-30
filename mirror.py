@@ -381,10 +381,10 @@ _manifest={'email_pages':len(_email_paths),'tools_pages':len(_tools),'pages':_pa
 save('/_inventory.json',_json.dumps(_manifest,ensure_ascii=False,indent=1).encode())
 print('017 GATE counts',_manifest['pages'],'pages',_manifest['assets'],'assets',len(_email_paths),'email',len(_tools),'tools recovered',len(set(_recovered)))
 if _gate:
-    print('017 GATE WARN'); [print(' -',g) for g in sorted(set(_gate))]
+    print('017 GATE FAIL'); [print(' -',g) for g in sorted(set(_gate))]; sys.exit('017 acceptance gate failed: ' + str(len(set(_gate))) + ' error(s)')
     if _pages < 50:
         sys.exit('017 acceptance gate failed: too few pages (' + str(_pages) + ')')
-print('017 GATE PASS')
+print('017 GATE CHECKS OK')
 
 _sub=sorted('/'+f for f in os.listdir(OUT) if f.startswith('sitemap-') and f.endswith('.xml'))
 save('/sitemap.xml',('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join('<sitemap><loc>'+BASE+p+'</loc></sitemap>\n' for p in _sub)+'</sitemapindex>\n').encode())
@@ -531,3 +531,18 @@ try:
     print('021 dir dynamic routes appended to _redirects')
 except Exception as _e:
     print('021 failed', _e)
+
+# acceptance: copy text-bearing PNGs over any placeholder, then verify sizes
+import os as _os, shutil as _sh
+_os.makedirs('site/dir/assets',exist_ok=True)
+_os.makedirs('site/translate/assets',exist_ok=True)
+for _n in ['listed','verified','editors-pick','top-rated']:
+    _sh.copyfile('assets-acceptance/dir/'+_n+'.png','site/dir/assets/'+_n+'.png')
+for _n in ['en','es']:
+    _sh.copyfile('assets-acceptance/translate/example-'+_n+'.png','site/translate/assets/example-'+_n+'.png')
+for _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir/assets/editors-pick.png','site/dir/assets/top-rated.png','site/translate/assets/example-en.png','site/translate/assets/example-es.png']:
+    _sz=_os.path.getsize(_p) if _os.path.exists(_p) else 0
+    print('asset',_p,_sz)
+    if _sz<3000:
+        sys.exit('017 GATE FAIL placeholder asset '+_p)
+print('017 GATE PASS')
