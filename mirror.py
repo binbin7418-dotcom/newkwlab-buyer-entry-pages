@@ -561,3 +561,8 @@ if _rule.strip() not in _old:
     with open(_rp, 'w', encoding='utf-8') as _fh:
         _fh.write(_rule + _old)
 print('email host redirect prepended to _redirects')
+
+# Final _routes: root only for email-host middleware + stats; all static excluded.
+with open(os.path.join(OUT, '_routes.json'), 'w', encoding='utf-8') as _rf:
+    _rf.write('{"version":1,"include":["/","/dir/api/stats"],"exclude":["/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*","/email/*"]}')
+print('final _routes.json written with root middleware include')
