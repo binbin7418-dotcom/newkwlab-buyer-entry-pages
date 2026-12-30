@@ -7,22 +7,47 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe MCP endpoints
+      - name: Probe MCP endpoints v3
         run: |
           python3 - <<'PY'
           import urllib.request, urllib.error, json
-          urls={'emailcheck':'https://emailcheck-api.pages.dev/mcp','page2md':'https://page2md-api.pages.dev/mcp','contact':'https://glama.ai/endpoints/openapi/zsii5h5mzn/mcp'}
-          init=json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'probe','version':'1'}}}).encode()
-          cases=[('GET',None,{}),('HEAD',None,{}),('GET-SSE',None,{'Accept':'text/event-stream'}),('GET-JSON',None,{'Accept':'application/json, text/event-stream'}),('DELETE',None,{}),('OPTIONS',None,{}),('POST-init',init,{'Content-Type':'application/json','Accept':'application/json, text/event-stream'}),('POST-init-old',init.replace(b'2025-03-26',b'2024-11-05'),{'Content-Type':'application/json','Accept':'application/json, text/event-stream'})]
-          for name,url in urls.items():
-            for label,data,headers in cases:
-              method=label.split('-')[0]
-              req=urllib.request.Request(url,data=data,headers={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36',**headers},method=method)
-              try:
-                with urllib.request.urlopen(req,timeout=15) as r:
-                  print(name,label,r.status,r.headers.get('content-type'),r.read(200))
-              except urllib.error.HTTPError as e:
-                print(name,label,e.code,e.headers.get('content-type'),e.read(200))
-              except Exception as e:
-                print(name,label,'ERR',type(e).__name__,e)
+          UA={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36'}
+          def rpc(method,params=None,id=1):
+              d={'jsonrpc':'2.0','method':method}
+              if id is not None: d['id']=id
+              if params is not None: d['params']=params
+              return json.dumps(d).encode()
+          def init(v): return rpc('initialize',{'protocolVersion':v,'capabilities':{},'clientInfo':{'name':'glama','version':'1'}})
+          H={'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
+          cases=[
+           ('POST-init-2025-11-25','POST','/mcp',init('2025-11-25'),H),
+           ('POST-init-2025-06-18','POST','/mcp',init('2025-06-18'),H),
+           ('POST-notif','POST','/mcp',rpc('notifications/initialized',{},None),H),
+           ('POST-tools-list','POST','/mcp',rpc('tools/list',{}),H),
+           ('POST-ping','POST','/mcp',rpc('ping',{}),H),
+           ('POST-init-jsononly','POST','/mcp',init('2025-11-25'),{'Content-Type':'application/json','Accept':'application/json'}),
+           ('POST-init-sseonly','POST','/mcp',init('2025-11-25'),{'Content-Type':'application/json','Accept':'text/event-stream'}),
+           ('POST-init-origin','POST','/mcp',init('2025-11-25'),dict(H,Origin='https://glama.ai')),
+           ('GET-proto','GET','/mcp',None,{'Accept':'text/event-stream','MCP-Protocol-Version':'2025-11-25'}),
+           ('GET-session','GET','/mcp',None,{'Accept':'text/event-stream','Mcp-Session-Id':'test','MCP-Protocol-Version':'2025-11-25'}),
+           ('DELETE-session','DELETE','/mcp',None,{'Mcp-Session-Id':'test'}),
+           ('GET-slash','GET','/mcp/',None,{}),
+           ('POST-init-slash','POST','/mcp/',init('2025-11-25'),H),
+           ('HEAD-slash','HEAD','/mcp/',None,{}),
+           ('GET-root','GET','/',None,{}),
+           ('HEAD-root','HEAD','/',None,{}),
+           ('GET-sse-path','GET','/sse',None,{'Accept':'text/event-stream'}),
+           ('POST-empty','POST','/mcp',b'',H),
+           ('PUT','PUT','/mcp',init('2025-11-25'),H),
+          ]
+          for name,base in {'emailcheck':'https://emailcheck-api.pages.dev','page2md':'https://page2md-api.pages.dev'}.items():
+              for label,method,path,data,headers in cases:
+                  req=urllib.request.Request(base+path,data=data,headers=dict(UA,**headers),method=method)
+                  try:
+                      with urllib.request.urlopen(req,timeout=15) as r:
+                          print(name,label,r.status,r.headers.get('content-type'),r.read(160),flush=True)
+                  except urllib.error.HTTPError as e:
+                      print(name,label,e.code,e.headers.get('content-type'),e.read(160),flush=True)
+                  except Exception as e:
+                      print(name,label,'ERR',type(e).__name__,e,flush=True)
           PY
