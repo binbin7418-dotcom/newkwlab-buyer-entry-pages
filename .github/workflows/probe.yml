@@ -17,7 +17,7 @@ jobs:
           for name,url in urls.items():
             for label,data,headers in cases:
               method=label.split('-')[0]
-              req=urllib.request.Request(url,data=data,headers=headers,method=method)
+              req=urllib.request.Request(url,data=data,headers={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36',**headers},method=method)
               try:
                 with urllib.request.urlopen(req,timeout=15) as r:
                   print(name,label,r.status,r.headers.get('content-type'),r.read(200))
