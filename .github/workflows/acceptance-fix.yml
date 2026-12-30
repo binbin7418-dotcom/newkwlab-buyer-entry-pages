@@ -1,0 +1,77 @@
+name: acceptance-fix
+on:
+  push:
+    paths: ['.github/workflows/acceptance-fix.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render text-bearing PNG assets and patch mirror gate
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image, ImageDraw, ImageFont
+          def font(sz,bold=True):
+              p='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf' if bold else '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+              return ImageFont.truetype(p,sz)
+          os.makedirs('assets-acceptance/dir',exist_ok=True)
+          os.makedirs('assets-acceptance/translate',exist_ok=True)
+          badges=[('listed','Listed on','NewKwLab Directory',(37,99,235)),('verified','Verified by','NewKwLab Directory',(5,150,105)),('editors-pick',"Editor's Pick",'NewKwLab Directory',(217,119,6)),('top-rated','Top Rated on','NewKwLab Directory',(124,58,237))]
+          for slug,l1,l2,c in badges:
+              im=Image.new('RGB',(960,240),(255,255,255)); d=ImageDraw.Draw(im)
+              d.rounded_rectangle([4,4,956,236],radius=28,outline=c,width=6)
+              d.ellipse([48,52,184,188],fill=c)
+              d.line([(84,122),(112,150),(152,92)],fill=(255,255,255),width=16)
+              d.text((224,52),l1,font=font(64),fill=(17,24,39))
+              d.text((224,136),l2,font=font(44,False),fill=c)
+              im.save(f'assets-acceptance/dir/{slug}.png')
+              print(slug,os.path.getsize(f'assets-acceptance/dir/{slug}.png'))
+          menus={
+           'en':('CAFE MENU','Fresh coffee and pastries, baked every morning',[('Espresso','$3.50'),('Cappuccino','$4.50'),('Butter Croissant','$3.00'),('Blueberry Muffin','$3.25'),('Orange Juice','$4.00')],'Open daily 8:00 - 18:00'),
+           'es':('MENU DE LA CAFETERIA','Cafe fresco y bolleria, horneada cada manana',[('Espresso','3,50 $'),('Capuchino','4,50 $'),('Cruasan de mantequilla','3,00 $'),('Muffin de arandanos','3,25 $'),('Zumo de naranja','4,00 $')],'Abierto todos los dias 8:00 - 18:00')}
+          for lang,(title,sub,items,foot) in menus.items():
+              im=Image.new('RGB',(1200,750),(255,251,235)); d=ImageDraw.Draw(im)
+              d.rectangle([0,0,1200,150],fill=(146,64,14))
+              d.text((60,38),title,font=font(64),fill=(255,255,255))
+              d.text((60,178),sub,font=font(34,False),fill=(120,53,15))
+              y=262
+              for name,price in items:
+                  d.text((60,y),name,font=font(42,False),fill=(41,37,36))
+                  d.text((1020,y),price,font=font(42),fill=(146,64,14))
+                  d.line([(60,y+62),(1140,y+62)],fill=(214,211,209),width=2)
+                  y+=84
+              d.text((60,692),foot,font=font(30,False),fill=(120,53,15))
+              im.save(f'assets-acceptance/translate/example-{lang}.png')
+              print(lang,os.path.getsize(f'assets-acceptance/translate/example-{lang}.png'))
+          s=open('mirror.py').read()
+          old="if _gate:\n    print('017 GATE WARN'); [print(' -',g) for g in sorted(set(_gate))]"
+          new="if _gate:\n    print('017 GATE FAIL'); [print(' -',g) for g in sorted(set(_gate))]; sys.exit('017 acceptance gate failed: ' + str(len(set(_gate))) + ' error(s)')"
+          assert old in s, 'gate block not found'
+          s=s.replace(old,new)
+          old2="open(_d + '/dir/assets/' + _slug + '.png','wb').write(_png(_W,_H,_px))"
+          new2="open(_d + '/dir/assets/' + _slug + '.png','wb').write(open('assets-acceptance/dir/' + _slug + '.png','rb').read())"
+          assert old2 in s, 'badge png line not found'
+          s=s.replace(old2,new2)
+          old3="open(_td + '/example-' + _lang + '.png','wb').write(_png(800,500,_tp))"
+          new3="open(_td + '/example-' + _lang + '.png','wb').write(open('assets-acceptance/translate/example-' + _lang + '.png','rb').read())"
+          assert old3 in s, 'translate png line not found'
+          s=s.replace(old3,new3)
+          s=s.replace("print('017 GATE PASS')","print('017 GATE CHECKS OK')")
+          s+="\n# acceptance: generated PNGs must be real text-bearing assets, never placeholders\nimport os as _os\nfor _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir/assets/editors-pick.png','site/dir/assets/top-rated.png','site/translate/assets/example-en.png','site/translate/assets/example-es.png']:\n    _sz=_os.path.getsize(_p) if _os.path.exists(_p) else 0\n    print('asset',_p,_sz)\n    if _sz < 3000: sys.exit('017 GATE FAIL placeholder asset ' + _p)\nprint('017 GATE PASS')\n"
+          open('mirror.py','w').write(s)
+          print('patched mirror.py')
+          PY
+      - name: Commit fixes
+        run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add mirror.py assets-acceptance
+          git commit -m 'fix(site): text-bearing badge/translate PNGs, gate fails on error' || echo 'nothing to commit'
+          git push
+      - name: Verify mirror gate
+        run: python3 mirror.py
