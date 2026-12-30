@@ -480,3 +480,34 @@ try:
         print('019 sitemap-tools urls', len(set(_ok)) + 1)
 except Exception as _e:
     print('019 failed', _e)
+
+
+# 020: save() needs a file path (page_path), and hub hrefs may be absolute.
+try:
+    _hub = open(os.path.join(OUT, 'tools', 'index.html'), encoding='utf-8', errors='ignore').read()
+    _skip = {'tools','dir','translate','mcp','agent-skill','yt-intel-mcp','n8n','go','assets','api','blog','about','contact','privacy','terms','buy','report-watch','page2md','shopify-watch','email'}
+    _found = set()
+    for _pat in (r'href="/([a-z0-9][a-z0-9-]*)/"', r'href="https://newkwlab\.com/([a-z0-9][a-z0-9-]*)/"', r'href="https://sksktools\.com/([a-z0-9][a-z0-9-]*)/"', r'href="([a-z0-9][a-z0-9-]*)/"'):
+        _found.update(re.findall(_pat, _hub))
+    _slugs = sorted(s for s in _found if s not in _skip)
+    _ok = []
+    for _slug in _slugs:
+        _dest = os.path.join(OUT, _slug, 'index.html')
+        if os.path.isfile(_dest) and os.path.getsize(_dest) > 500:
+            _ok.append('/' + _slug + '/'); continue
+        try:
+            _d, _, _ = fetch(TOOLS + '/' + _slug + '/')
+            if valid('/' + _slug + '/', _d) and len(_d) > 500:
+                _t = _d.decode('utf-8', 'ignore')
+                _t = _t.replace('https://sksktools.com/assets/', '/tools/assets/').replace('href="/assets/', 'href="/tools/assets/').replace('src="/assets/', 'src="/tools/assets/')
+                _t = _t.replace('https://sksktools.com/' + _slug + '/', 'https://newkwlab.com/' + _slug + '/')
+                save(page_path('/' + _slug + '/'), _t.encode('utf-8'))
+                _ok.append('/' + _slug + '/')
+        except Exception as _e:
+            print('020 tool mirror failed', _slug, _e)
+    print('020 tool slugs linked', len(_slugs), 'mirrored', len(_ok))
+    if len(_ok) >= 50:
+        save('/sitemap-tools.xml', urlset(['/tools/'] + sorted(set(_ok))))
+        print('020 sitemap-tools urls', len(set(_ok)) + 1)
+except Exception as _e:
+    print('020 failed', _e)
