@@ -19,6 +19,7 @@ shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT)
 
 
+
 def fetch(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
     with urllib.request.urlopen(req, timeout=10) as r:
@@ -546,3 +547,8 @@ for _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir
     if _sz<3000:
         sys.exit('017 GATE FAIL placeholder asset '+_p)
 print('017 GATE PASS')
+
+# Explicit Functions routing: only /dir/api/stats is dynamic; static stays free.
+with open(os.path.join(OUT, '_routes.json'), 'w', encoding='utf-8') as _rf:
+    _rf.write('{"version":1,"include":["/dir/api/stats"],"exclude":["/","/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*"]}')
+print('explicit _routes.json written')
