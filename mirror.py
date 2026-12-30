@@ -451,3 +451,32 @@ except Exception as _e:
     print('018 tools hub link scan failed',_e)
 save('/sitemap-tools.xml',urlset(_tool_paths))
 print('018 badges 4 svg+png, translate examples 2, sitemap-tools urls',len(_tool_paths))
+
+
+# 019: hub links tools at root /<slug>/; mirror each from TOOLS origin and
+# regenerate sitemap-tools with hub + every mirrored tool page.
+try:
+    _hub = open(os.path.join(OUT, 'tools', 'index.html'), encoding='utf-8', errors='ignore').read()
+    _skip = {'tools','dir','translate','mcp','agent-skill','yt-intel-mcp','n8n','go','assets','api','blog','about','contact','privacy','terms'}
+    _slugs = sorted({s for s in re.findall(r'href="/([a-z0-9][a-z0-9-]*)/"', _hub) if s not in _skip})
+    _ok = []
+    for _slug in _slugs:
+        _dest = os.path.join(OUT, _slug, 'index.html')
+        if os.path.isfile(_dest) and os.path.getsize(_dest) > 500:
+            _ok.append('/' + _slug + '/'); continue
+        try:
+            _d, _, _ = fetch(TOOLS + '/' + _slug + '/')
+            if valid('/' + _slug + '/', _d):
+                _t = _d.decode('utf-8', 'ignore')
+                _t = _t.replace('https://sksktools.com/assets/', '/tools/assets/').replace('href="/assets/', 'href="/tools/assets/').replace('src="/assets/', 'src="/tools/assets/')
+                _t = _t.replace('https://sksktools.com/' + _slug + '/', 'https://newkwlab.com/' + _slug + '/')
+                save('/' + _slug + '/', _t.encode('utf-8'))
+                _ok.append('/' + _slug + '/')
+        except Exception as _e:
+            print('019 tool mirror failed', _slug, _e)
+    print('019 tool slugs linked', len(_slugs), 'mirrored', len(_ok))
+    if len(_ok) >= 50:
+        save('/sitemap-tools.xml', urlset(['/tools/'] + sorted(set(_ok))))
+        print('019 sitemap-tools urls', len(set(_ok)) + 1)
+except Exception as _e:
+    print('019 failed', _e)
