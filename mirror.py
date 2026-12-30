@@ -511,3 +511,23 @@ try:
         print('020 sitemap-tools urls', len(set(_ok)) + 1)
 except Exception as _e:
     print('020 failed', _e)
+
+
+# 021: Tool Tasting dynamic routes live on the directory Pages project
+# (Functions + CLICKS KV); the hub mirror only carries static /dir/ pages,
+# so /dir/api/stats and /dir/go/* (plus root /go/*) 404 on newkwlab.com.
+# Proxy the API with a 200 rewrite and send go clicks through the
+# directory function so click tracking still runs before the vendor jump.
+try:
+    _rules = (
+        '/dir/api/stats https://newkwlab-directory.pages.dev/api/stats 200\n'
+        '/dir/api/* https://newkwlab-directory.pages.dev/api/:splat 200\n'
+        '/dir/go/* https://newkwlab-directory.pages.dev/go/:splat 302\n'
+        '/go/imagebulk https://newkwlab-directory.pages.dev/go/imagebulk 302\n'
+        '/go/* https://newkwlab-directory.pages.dev/go/:splat 302\n'
+    )
+    with open(os.path.join(OUT, '_redirects'), 'a', encoding='utf-8') as _f:
+        _f.write(_rules)
+    print('021 dir dynamic routes appended to _redirects')
+except Exception as _e:
+    print('021 failed', _e)
