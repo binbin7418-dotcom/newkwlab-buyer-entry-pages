@@ -7,7 +7,7 @@ import os, re, shutil, struct, sys, urllib.request, urllib.parse, concurrent.fut
 # backend exists, so it must never claim a payment was received), and the
 # ReportWatch static assets are restored from the authorized originals in
 # content-hub deliverables/report-watch/site/assets/ with validation.
-SOURCE = os.environ.get('MIRROR_SOURCE', 'https://d6655504.newkwlab-hub.pages.dev')
+SOURCE = os.environ.get('MIRROR_SOURCE', 'https://4b31638c.newkwlab-hub.pages.dev')
 TOOLS = 'https://sksktools.com'
 BASE = 'https://newkwlab.com'
 OUT = 'site'
@@ -548,10 +548,6 @@ for _p in ['site/dir/assets/listed.png','site/dir/assets/verified.png','site/dir
         sys.exit('017 GATE FAIL placeholder asset '+_p)
 print('017 GATE PASS')
 
-# Explicit Functions routing: only /dir/api/stats is dynamic; static stays free.
-with open(os.path.join(OUT, '_routes.json'), 'w', encoding='utf-8') as _rf:
-    _rf.write('{"version":1,"include":["/dir/api/stats"],"exclude":["/","/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*"]}')
-print('explicit _routes.json written')
 
 # Email entry: host-level 301 from email subdomain to canonical /email/ path.
 _rp = os.path.join(OUT, '_redirects')
@@ -564,5 +560,16 @@ print('email host redirect prepended to _redirects')
 
 # Final _routes: root only for email-host middleware + stats; all static excluded.
 with open(os.path.join(OUT, '_routes.json'), 'w', encoding='utf-8') as _rf:
-    _rf.write('{"version":1,"include":["/","/dir/api/stats"],"exclude":["/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*","/email/*"]}')
+    _rf.write('{"version":1,"include":["/","/dir/api/stats","/dir/go/*","/api/*","/webhooks/*"],"exclude":["/*.html","/*.css","/*.js","/*.json","/*.xml","/*.txt","/*.png","/*.jpg","/*.svg","/*.ico","/*.webp","/assets/*","/tools/*","/page2md/*","/email/*"]}')
 print('final _routes.json written with root middleware include')
+
+# 2027-01-02 regression guard: TranslateMatrix app.js must call the EC2
+# backend via api.newkwlab.com/tm (hub static /api/web/* returns 405) and
+# the balance pill must link to /translate/pricing/ (root /pricing is 404).
+_appjs = os.path.join(OUT, 'translate/static/js/app.js')
+if os.path.exists(_appjs):
+    _t = open(_appjs, encoding='utf-8').read()
+    _t = _t.replace('return fetch(path, {', 'return fetch("https://api.newkwlab.com/tm" + path, {')
+    _t = _t.replace('location.href = "/pricing"', 'location.href = "/translate/pricing/"')
+    open(_appjs, 'w', encoding='utf-8').write(_t)
+    print('translate app.js API base + pricing link patched')
